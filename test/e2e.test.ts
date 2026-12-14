@@ -156,6 +156,29 @@ describe("end to end", () => {
     expect(wf.items(OUTLETS)).toHaveLength(2);
   });
 
+  it("a failed publish is retried on the next run", async () => {
+    ol.dealers.push({ dealerWebApprovedId: 12, companyName: "Weave Works", title: "Weave Works", formattedCity: "Denver", formattedState: "CO" });
+    wf.failPublish = true;
+    const first = await run(["--only=dealers"]);
+    expect(first.ok).toBe(false);
+    expect(first.attention.join("\n")).toMatch(/publish 1 dealer items" failed/);
+    const weave = () => wf.items(OUTLETS).find((i) => i.fieldData.name === "Weave Works")!;
+    expect(weave().lastPublished).toBeNull();
+
+    wf.failPublish = false;
+    wf.writes = [];
+    const second = await run(["--only=dealers"]);
+    expect(second.ok).toBe(true);
+    expect(wf.writes.filter((w) => w.startsWith("create"))).toEqual([]);
+    expect(wf.writes).toContain("publish 1");
+    expect(weave().lastPublished).not.toBeNull();
+
+    wf.writes = [];
+    expect((await run(["--only=dealers"])).ok).toBe(true);
+    expect(wf.writes).toEqual([]);
+    ol.dealers.pop();
+  });
+
   it("a feed error fails the run before anything is written", async () => {
     const saved = ol.designs;
     ol.designs = [{ designId: "not-a-number" } as never];

@@ -86,6 +86,8 @@ export class FakeWebflow {
   collections = new Map<string, { fields: string[]; items: Item[] }>();
   writes: string[] = [];
   uploads = 0;
+  /** When true, item publishes fail the way they do on a site that has never been published. */
+  failPublish = false;
   url = "";
   server?: Server;
   private n = 0;
@@ -140,6 +142,7 @@ export class FakeWebflow {
         }
       }
       if ((m = path.match(/^\/collections\/([^/]+)\/items\/publish$/)) && method === "POST") {
+        if (this.failPublish) return json(res, 409, { message: "Conflict: Conflict with server data: The site is not published.", code: "conflict" });
         const c = this.collections.get(m[1]!)!;
         for (const id of data.itemIds) {
           const item = c.items.find((i) => i.id === id)!;
