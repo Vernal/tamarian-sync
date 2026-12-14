@@ -24,12 +24,16 @@ export interface ApplyResult {
   published: number;
 }
 
+/** Stored in place of a content hash when an item's publish failed; never equals a real hash. */
+export const PUBLISH_PENDING = "publish-pending";
+
 /** Carry out a plan. Each item is its own step: one failure is reported and the rest go ahead. */
 export async function applyPlan(p: Plan, ctx: ApplyContext): Promise<ApplyResult> {
   const { webflow, collectionId, db, dryRun, kind } = ctx;
   const result: ApplyResult = { created: [], updated: [], removed: [], restored: [], drafts: [], failures: [], published: 0 };
   const takenSlugs = new Set(ctx.existingItems.map((i) => String(i.fieldData.slug ?? "")));
-  const toPublish: string[] = [];
+  /** Webflow item ID -> Open Loom key, for items this run changed and should make live. */
+  const toPublish = new Map<string, string>();
   const verb = dryRun ? "Would" : "Will";
 
   for (const a of p.actions) {
@@ -50,7 +54,7 @@ export async function applyPlan(p: Plan, ctx: ApplyContext): Promise<ApplyResult
           const fieldData = { ...a.desired.fieldData, slug: uniqueSlug(title, takenSlugs) };
           const item = await webflow.createItem(collectionId, fieldData, a.isDraft);
           db.putItem({ kind, source_id: a.desired.key, webflow_id: item.id, content_hash: a.desired.hash });
-          if (!a.isDraft) toPublish.push(item.id);
+          if (!a.isDraft) toPublish.set(item.id, a.desired.key);
           break;
         }
 
@@ -65,7 +69,7 @@ export async function applyPlan(p: Plan, ctx: ApplyContext): Promise<ApplyResult
             ...(a.undraft ? { isDraft: false } : {}),
           });
           db.putItem({ kind, source_id: a.desired.key, webflow_id: a.item.id, content_hash: a.desired.hash });
-          if (a.publish) toPublish.push(a.item.id);
+          if (a.publish) toPublish.set(a.item.id, a.desired.key);
           break;
         }
 
@@ -89,13 +93,16 @@ export async function applyPlan(p: Plan, ctx: ApplyContext): Promise<ApplyResult
     }
   }
 
-  if (!dryRun && toPublish.length > 0) {
+  if (!dryRun && toPublish.size > 0) {
     try {
-      await webflow.publishItems(collectionId, toPublish);
-      result.published = toPublish.length;
+      await webflow.publishItems(collectionId, [...toPublish.keys()]);
+      result.published = toPublish.size;
     } catch (err) {
       log.error(`Publishing ${kind} items failed`, { err: String(err) });
-      result.failures.push({ title: `publish ${toPublish.length} ${kind} items`, error: String(err) });
+      result.failures.push({ title: `publish ${toPublish.size} ${kind} items`, error: String(err) });
+      // The writes landed but aren't live. Forget their hashes so the next run updates and publishes them again.
+      for (const [webflowId, key] of toPublish)
+        db.putItem({ kind, source_id: key, webflow_id: webflowId, content_hash: PUBLISH_PENDING });
     }
   }
   return result;
