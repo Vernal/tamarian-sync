@@ -34,14 +34,14 @@ export class ImagePipeline {
   constructor(private deps: PipelineDeps) {}
 
   /**
-   * Make sure each photo exists in Webflow as WebP. The first photo also gets a card-sized copy.
+   * Make sure each photo exists in Webflow as WebP. The main photo also gets a card-sized copy.
    * Unchanged photos (same URL, 304 on If-None-Match, same settings version) are reused.
    */
-  async resolve(designTitle: string, photos: SourcePhoto[]): Promise<ResolvedPhoto[]> {
+  async resolve(designTitle: string, photos: SourcePhoto[], mainIndex = 0): Promise<ResolvedPhoto[]> {
     const out: ResolvedPhoto[] = [];
     for (const [i, photo] of photos.entries()) {
       try {
-        out.push(await this.resolveOne(designTitle, photo, i));
+        out.push(await this.resolveOne(designTitle, photo, i === mainIndex));
       } catch (err) {
         // One bad file shouldn't sink the design; it's reported and the photo is skipped this run.
         log.warn(`Photo failed, skipping this run`, { url: photo.url, err: String(err) });
@@ -51,9 +51,8 @@ export class ImagePipeline {
     return out;
   }
 
-  private async resolveOne(title: string, photo: SourcePhoto, index: number): Promise<ResolvedPhoto> {
+  private async resolveOne(title: string, photo: SourcePhoto, needCard: boolean): Promise<ResolvedPhoto> {
     const { db, dryRun, reprocess } = this.deps;
-    const needCard = index === 0;
     const row = db.getImage(photo.url);
     const current = row && !reprocess && row.settings_version === IMAGE_SETTINGS_VERSION ? row : undefined;
 
@@ -65,8 +64,8 @@ export class ImagePipeline {
     if (res.status === 304 && current) {
       await res.body?.cancel();
       if (needCard && !current.card_url) {
-        // Became the first photo since last run: it needs a card copy, so fetch it whole.
-        return this.process(title, photo, index, current, null);
+        // Became the main photo since last run: it needs a card copy, so fetch it whole.
+        return this.process(title, photo, needCard, current, null);
       }
       this.reused++;
       return this.toResolved(photo, current, "reuse");
@@ -77,13 +76,13 @@ export class ImagePipeline {
       return { source: photo, version: `${photo.url}#${etag ?? photo.lastModified ?? ""}`, detail: null, card: null, action: "process" };
     }
     const data = new Uint8Array(await res.arrayBuffer());
-    return this.process(title, photo, index, undefined, { data, etag });
+    return this.process(title, photo, needCard, undefined, { data, etag });
   }
 
   private async process(
     title: string,
     photo: SourcePhoto,
-    index: number,
+    needCard: boolean,
     existing: ImageRow | undefined,
     fetched: { data: Uint8Array; etag: string | null } | null,
   ): Promise<ResolvedPhoto> {
@@ -112,7 +111,7 @@ export class ImagePipeline {
     }
     let cardId = existing?.card_asset_id ?? null;
     let cardUrl = existing?.card_url ?? null;
-    if (index === 0 && !cardUrl) {
+    if (needCard && !cardUrl) {
       const card = await webflow.uploadAsset(siteId, `${base}-card.webp`, await makeCard(data), "image/webp");
       cardId = card.id;
       cardUrl = card.hostedUrl;

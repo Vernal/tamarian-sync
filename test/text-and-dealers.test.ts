@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDealers, dealerSameAsItem } from "../src/sync/dealers.ts";
+import { buildDealers, dealerSameAsItem, validPhone, websiteLabel } from "../src/sync/dealers.ts";
 import { normaliseWebsite, richTextToText, sha256, textToRichText, uniqueSlug } from "../src/util/text.ts";
 
 describe("text helpers", () => {
@@ -36,7 +36,7 @@ describe("dealers", () => {
     formattedCity: "Atlanta",
     formattedState: "GA",
     formattedPhone: "",
-    formattedWebsite: "rugco.com",
+    formattedWebsite: "www.rugco.com",
   };
 
   it("leaves empty feed values out so they never clear a field", () => {
@@ -44,10 +44,10 @@ describe("dealers", () => {
     expect(d!.fieldData).toEqual({
       name: "Rug Co Showroom",
       "open-loom-id": "42",
-      location: "Design District",
       city: "Atlanta",
       state: "GA",
-      website: "https://rugco.com/",
+      url: "https://www.rugco.com/",
+      "friendly-url": "rugco.com",
     });
   });
 
@@ -58,8 +58,25 @@ describe("dealers", () => {
 
   it("compares with Webflow ignoring website formatting", () => {
     const [d] = buildDealers([dealer]);
-    const item = { id: "x", isDraft: false, isArchived: false, lastPublished: null, fieldData: { ...d!.fieldData, website: "https://rugco.com" } };
+    const item = { id: "x", isDraft: false, isArchived: false, lastPublished: null, fieldData: { ...d!.fieldData, url: "https://www.rugco.com" } };
     expect(dealerSameAsItem(d!, item)).toBe(true);
     expect(dealerSameAsItem(d!, { ...item, fieldData: { ...item.fieldData, city: "Athens" } })).toBe(false);
+  });
+});
+
+describe("dealer field checks", () => {
+  it("keeps real phone numbers and drops junk", () => {
+    expect(validPhone("216-765-1810")).toBe("216-765-1810");
+    expect(validPhone("(772) 228-8074")).toBe("(772) 228-8074");
+    expect(validPhone("+1 774 444 5175")).toBe("+1 774 444 5175");
+    expect(validPhone("call for hours")).toBeUndefined();
+    expect(validPhone("555")).toBeUndefined();
+    expect(validPhone(null)).toBeUndefined();
+  });
+
+  it("shows websites as bare domains like the current site", () => {
+    expect(websiteLabel("www.gregoryalonsoinc.com")).toBe("gregoryalonsoinc.com");
+    expect(websiteLabel("https://theknottingcompany.com/")).toBe("theknottingcompany.com");
+    expect(websiteLabel("shop.example.com/rugs/")).toBe("shop.example.com/rugs");
   });
 });

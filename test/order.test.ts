@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderPhotos } from "../src/images/order.ts";
+import { mainPhotoIndex, orderPhotos } from "../src/images/order.ts";
 
 const f = (fileName: string, tags: string[] = [], large = true) => ({
   fileName,
@@ -35,5 +35,16 @@ describe("orderPhotos", () => {
       f("ok.jpg"),
     ]);
     expect(out.map((p) => p.fileName)).toEqual(["ok.jpg"]);
+  });
+});
+
+describe("mainPhotoIndex", () => {
+  it("picks the first room shot for the gallery card", () => {
+    const photos = orderPhotos([f("main.jpg"), f("b.jpg", ["angle"]), f("r1.jpg", ["room"]), f("r2.jpg", ["roomshot"])]);
+    expect(photos[mainPhotoIndex(photos)]!.fileName).toBe("r1.jpg");
+  });
+
+  it("falls back to the first photo when there's no room shot", () => {
+    expect(mainPhotoIndex(orderPhotos([f("main.jpg"), f("b.jpg", ["angle"])]))).toBe(0);
   });
 });

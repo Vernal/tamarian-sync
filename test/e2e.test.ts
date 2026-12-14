@@ -36,11 +36,11 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "tsync-"));
   await ol.start();
   await wf.start();
-  wf.addCollection(RUGS, ["open-loom-id", "source-design-name", "description", "country-of-origin", "rug-photos", "rug-image-main"]);
-  wf.addCollection(OUTLETS, ["open-loom-id", "location", "city", "state", "phone", "website"]);
+  wf.addCollection(RUGS, ["open-loom-id", "source-design-name", "rug-description", "country-of-origin", "rug-photos", "rug-image", "material", "rug-image-2"]);
+  wf.addCollection(OUTLETS, ["open-loom-id", "city", "state", "phone-number", "url", "friendly-url"]);
 
   ol.designs = [
-    { designId: 1, designName: "Acid Wash Coolridge", title: "Acid Wash TK Coolridge", description: "Blue and organic.", countryOfOrigin: "Nepal" },
+    { designId: 1, designName: "Acid Wash Coolridge", title: "Acid Wash TK Coolridge", description: "Blue and   organic.\r\n\r\nHand-knotted.", countryOfOrigin: "Nepal" },
     { designId: 2, designName: "Portal Natural", title: "Portal Natural", description: "Quiet.", countryOfOrigin: "India" },
   ];
   ol.images.set("Acid Wash Coolridge", [
@@ -71,16 +71,20 @@ describe("end to end", () => {
     expect(acid.isDraft).toBe(false);
     expect(acid.fieldData.slug).toBe("acid-wash-tk-coolridge");
     expect(acid.fieldData["open-loom-id"]).toBe("1");
-    expect(acid.fieldData.description).toBe("<p>Blue and organic.</p>");
+    expect(acid.fieldData["rug-description"]).toBe("Blue and organic.\n\nHand-knotted.");
     const photos = acid.fieldData["rug-photos"] as { url: string }[];
     expect(photos.map((p) => p.url)).toEqual([expect.stringContaining("awc-main.webp"), expect.stringContaining("awc-room.webp")]);
-    expect((acid.fieldData["rug-image-main"] as { url: string }).url).toContain("awc-main-card.webp");
+    // The gallery image is the room shot, as the site's help text asks.
+    expect((acid.fieldData["rug-image"] as { url: string }).url).toContain("awc-room-card.webp");
     expect(wf.uploads).toBe(3); // two details + one card
 
     expect(rug("Portal Natural").isDraft).toBe(true);
     expect(r.attention.join("\n")).toMatch(/Portal Natural" kept as a draft, missing photos/);
     expect(r.attention.join("\n")).toMatch(/missing originals: "Acid Wash TK Coolridge" has 1 of 2/);
-    expect(wf.items(OUTLETS).find((i) => i.fieldData.name === "Rug Co")!.fieldData.website).toBe("https://rugco.com/");
+    expect(wf.items(OUTLETS).find((i) => i.fieldData.name === "Rug Co")!.fieldData).toMatchObject({
+      url: "https://rugco.com/",
+      "friendly-url": "rugco.com",
+    });
   });
 
   it("a second run with nothing new writes nothing", async () => {
@@ -103,14 +107,14 @@ describe("end to end", () => {
   });
 
   it("an edit and a replaced photo update one item and redo one photo", async () => {
-    ol.files.set("awc-main.jpg", { data: await jpeg("#2244aa"), etag: '"t2"' });
+    ol.files.set("awc-room.jpg", { data: await jpeg("#2244aa"), etag: '"t2"' });
     wf.writes = [];
     const uploads = wf.uploads;
     const r = await run();
     expect(r.ok).toBe(true);
     expect(wf.writes.filter((w) => w.startsWith("update")).sort()).toEqual(["update Acid Wash TK Coolridge", "update Portal Natural"]);
-    expect(wf.uploads - uploads).toBe(2); // new detail + new card for the first photo
-    expect(rug("Portal Natural").fieldData.description).toBe("<p>Quiet, now longer.</p>");
+    expect(wf.uploads - uploads).toBe(2); // new detail + new card for the main photo
+    expect(rug("Portal Natural").fieldData["rug-description"]).toBe("Quiet, now longer.");
   });
 
   it("a rename keeps the same item and URL", async () => {

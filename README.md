@@ -1,7 +1,7 @@
 # tamarian-sync
 
 Once a day, makes Tamarian's Webflow site match Open Loom: Ryan's web-approved designs go into the
-**Rugs** collection (with every photo as WebP) and web-approved dealers go into **Outlets**.
+**Rug Images** collection (with every photo as WebP) and web-approved dealers go into **Dealers**.
 It runs as a Railway cron service that starts, syncs, and exits. Build spec:
 [Tamarian sync build spec](https://claude.ai/artifact/7vtHwkMg545ymfD23fQyGG).
 
@@ -9,7 +9,7 @@ It runs as a Railway cron service that starts, syncs, and exits. Build spec:
 
 1. Read both Open Loom feeds and every design's image list, plus both Webflow collections. Any error stops the run before anything is written.
 2. Match feed records to Webflow items by Open Loom ID (stored in a hidden `open-loom-id` field), so renames keep the same item and URL.
-3. Photos: conditional GET with the stored ETag. Unchanged files answer 304 and are reused. New or replaced files are resized with Sharp (detail 2000px long edge; first photo also an 800px card) and uploaded to Webflow's asset library.
+3. Photos: conditional GET with the stored ETag. Unchanged files answer 304 and are reused. New or replaced files are resized with Sharp (detail 2000px long edge; the main photo also an 800px card) and uploaded to Webflow's asset library.
 4. Diff each record against a hash from the last run (or against Webflow itself if the state file is missing).
 5. Create, update, restore, or switch off (unpublish + archive). Never deletes. Switch-offs are held back if the feed is empty or more than `MAX_REMOVAL_PCT` (20%) of live items would go.
 6. Publish only the items this run changed. The whole site is never published.
@@ -18,9 +18,11 @@ It runs as a Railway cron service that starts, syncs, and exits. Build spec:
 Rules worth knowing:
 
 - An empty value in the feed never clears a field in Webflow.
-- Fields the sync doesn't own (slug after create, Featured, Material for now, SEO) are never written.
+- Fields the sync doesn't own (slug after create, Material, Collection, Look Book, Rug Image 2, SEO) are never written.
 - A new design missing a title, description or photos is created as a draft and listed in the report.
 - Photo order: untagged (default) first, then angle, detail, back, ripple, other tags, room, roomshot; ties by file name. See `src/images/order.ts`.
+- Gallery image (Rug Image Main): the first room shot if there is one, otherwise the first photo, as the site's own help text asks.
+- Dealers: the feed's bare domain fills both the `url` link and its `friendly-url` display text. Phone numbers Webflow's Phone field would reject are left out.
 
 ## Run it
 
@@ -63,7 +65,9 @@ and a bad feed.
 4. Create a free check at healthchecks.io with a daily period and a few hours' grace; put its ping URL in `HEALTHCHECK_URL`.
 5. Manual runs: `railway run npm start -- --dry-run` against the right environment.
 
-Two environments: `staging` (api-dev + the Tamarian Testbed Webflow site) and `production` (api.tamarian.com + the live site).
+Two environments: `staging` (api-dev + the "Tamarian 2026 Dev" clone of the real site) and `production` (api.tamarian.com + the live site).
+
+Dev site IDs: site `6b206ff2923f3504e29a6999`, Rug Images `6b206ff2923f3504e29a69e7`, Dealers `6b206ff2923f3504e29a6a00`.
 
 ## Notes
 

@@ -48,3 +48,14 @@ export function orderPhotos(files: FileModel[]): SourcePhoto[] {
     (a, b) => rankOf(a.tags) - rankOf(b.tags) || a.fileName.localeCompare(b.fileName, "en", { numeric: true }),
   );
 }
+
+const IN_SITU = new Set(["roomshot", "room"]);
+
+/**
+ * Which photo becomes the gallery card ("Rug Image Main"). The site's own help text asks for an
+ * in situ photo when one exists, so: the first room shot, otherwise the first photo.
+ */
+export function mainPhotoIndex(photos: SourcePhoto[]): number {
+  const i = photos.findIndex((p) => p.tags.some((t) => IN_SITU.has(t.trim().toLowerCase())));
+  return i === -1 ? 0 : i;
+}

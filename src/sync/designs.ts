@@ -1,7 +1,7 @@
 import type { Design, FileModel, OpenLoomClient } from "../openloom/client.ts";
-import { orderPhotos } from "../images/order.ts";
+import { mainPhotoIndex, orderPhotos } from "../images/order.ts";
 import type { ImagePipeline, ResolvedPhoto } from "../images/pipeline.ts";
-import { clean, richTextToText, sha256, textToRichText } from "../util/text.ts";
+import { clean, sha256 } from "../util/text.ts";
 import type { WebflowItem } from "../webflow/client.ts";
 import { RUG_FIELDS as F } from "../webflow/fields.ts";
 import type { Desired } from "./plan.ts";
@@ -40,11 +40,18 @@ export async function buildDesigns(inputs: DesignInput[], pipeline: ImagePipelin
     const key = String(design.designId);
     const title = clean(design.title) || clean(design.designName);
     const designName = clean(design.designName);
-    const description = (design.description ?? "").trim();
+    // The site's Description is a multi-line plain-text field: keep paragraph breaks, tidy the rest.
+    const description = (design.description ?? "")
+      .replace(/\r\n?/g, "\n")
+      .split(/\n\s*\n/)
+      .map((p) => clean(p))
+      .filter(Boolean)
+      .join("\n\n");
     const country = clean(design.countryOfOrigin);
     const sources = orderPhotos(files);
+    const mainIndex = mainPhotoIndex(sources);
     // --id runs resolve photos for that one design only; others still count as present in the feed.
-    const photos = !onlyKey || key === onlyKey ? await pipeline.resolve(title, sources) : [];
+    const photos = !onlyKey || key === onlyKey ? await pipeline.resolve(title, sources, mainIndex) : [];
     photosByKey.set(key, photos);
 
     const withoutOriginal = sources.filter((p) => !p.hasOriginal).length;
@@ -52,12 +59,12 @@ export async function buildDesigns(inputs: DesignInput[], pipeline: ImagePipelin
 
     const fieldData: Record<string, unknown> = { [F.name]: title, [F.openLoomId]: key };
     if (designName) fieldData[F.sourceDesignName] = designName;
-    if (description) fieldData[F.description] = textToRichText(description);
+    if (description) fieldData[F.description] = description;
     if (country) fieldData[F.countryOfOrigin] = country;
     const ready = photos.filter((p) => p.detail);
     if (ready.length > 0 && ready.length === photos.length) {
       fieldData[F.rugPhotos] = ready.map((p, i) => ({ ...p.detail!, alt: `${title} rug, photo ${i + 1}` }));
-      const card = ready[0]!.card;
+      const card = ready.find((p) => p.source === sources[mainIndex])?.card ?? null;
       if (card) fieldData[F.rugImageMain] = { ...card, alt: `${title} rug` };
     }
 
@@ -73,7 +80,8 @@ export async function buildDesigns(inputs: DesignInput[], pipeline: ImagePipelin
       hash: sha256({
         title,
         designName,
-        description: clean(description),
+        description,
+        main: mainIndex,
         country,
         photos: photos.map((p) => p.version),
       }),
@@ -94,8 +102,7 @@ export function designSameAsItem(photosByKey: Map<string, ResolvedPhoto[]>) {
     if (text(fd[F.openLoomId]) !== text(want[F.openLoomId])) return false;
     if (F.sourceDesignName in want && text(fd[F.sourceDesignName]) !== text(want[F.sourceDesignName])) return false;
     if (F.countryOfOrigin in want && text(fd[F.countryOfOrigin]) !== text(want[F.countryOfOrigin])) return false;
-    if (F.description in want && richTextToText(String(fd[F.description] ?? "")) !== richTextToText(String(want[F.description])))
-      return false;
+    if (F.description in want && text(fd[F.description]) !== text(want[F.description])) return false;
     const photos = photosByKey.get(d.key) ?? [];
     if (photos.some((p) => p.action === "process")) return false;
     if (F.rugPhotos in want) {

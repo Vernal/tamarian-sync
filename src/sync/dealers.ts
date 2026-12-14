@@ -11,11 +11,11 @@ export function buildDealers(dealers: Dealer[]): Desired[] {
     const values: Record<string, string | undefined> = {
       [F.name]: title || undefined,
       [F.openLoomId]: key,
-      [F.location]: clean(d.companyLocationName) || undefined,
       [F.city]: clean(d.formattedCity) || undefined,
       [F.state]: clean(d.formattedState) || undefined,
-      [F.phone]: clean(d.formattedPhone) || undefined,
+      [F.phone]: validPhone(d.formattedPhone),
       [F.website]: normaliseWebsite(d.formattedWebsite),
+      [F.websiteLabel]: websiteLabel(d.formattedWebsite),
     };
     // Empty feed values are left out, so they never clear what's in Webflow.
     const fieldData = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
@@ -29,6 +29,21 @@ export function buildDealers(dealers: Dealer[]): Desired[] {
       missing,
     };
   });
+}
+
+/** Webflow's Phone field rejects odd values; anything that doesn't look like a number is left out. */
+export function validPhone(s: string | null | undefined): string | undefined {
+  const v = clean(s);
+  return /^\+?[\d\s().-]{7,20}$/.test(v) && /\d{7,}/.test(v.replace(/\D/g, "")) ? v : undefined;
+}
+
+/** The text shown for the link: the bare domain, as the site has it ("gregoryalonsoinc.com"). */
+export function websiteLabel(s: string | null | undefined): string | undefined {
+  const url = normaliseWebsite(s);
+  if (!url) return undefined;
+  const u = new URL(url);
+  const path = u.pathname === "/" ? "" : u.pathname.replace(/\/$/, "");
+  return u.host.replace(/^www\./, "") + path;
 }
 
 export function dealerSameAsItem(d: Desired, item: WebflowItem): boolean {
