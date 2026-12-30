@@ -80,8 +80,9 @@ serverless / app sleeping, which Free requires. The sync then runs once each tim
 every push to `main`; redeploy to run it again.
 
 **First run on an empty volume.** Nothing is duplicated: items are found by their Open Loom ID. Dealers that already
-match are left alone. Every photo is uploaded once more and its rug updated to use the new copy; the old copies stay
-unused in Webflow's asset library.
+match are left alone. Every photo is processed and sent once more and its rug republished, but Webflow keeps one
+asset per identical file, so the asset library doesn't fill with copies. For the same reason, photos that are
+byte-for-byte the same in Open Loom show up as one image repeated in the gallery.
 
 **Moving to another Railway account.** A transfer needs Hobby or Pro on both accounts. Setting it up again from
 these steps in the new account works just as well and needs only that account to be paid, because the volume is a cache.
