@@ -58,12 +58,30 @@ and a bad feed.
 
 ## Railway setup
 
-1. New project (in Tamarian's Railway account), deploy from this GitHub repo. `railway.json` sets the start command,
-   the cron schedule (`0 9 * * *`, 09:00 UTC = 4 AM Eastern) and no restarts.
-2. Add a volume to the service, mounted at `/data`. Set `STATE_DB_PATH=/data/sync.db`. Turn on volume backups.
-3. Add the variables from `.env.example`. Keep `SYNC_MODE=dry-run` until the first production dry run has been reviewed.
+Railway dropped `railway.json` (Config as Code) for new services in 2026, so these settings live on the service itself.
+
+1. New project, deploy from this GitHub repo. In the service settings set:
+   - Start command: `npm start`
+   - Cron schedule: `0 9 * * *` (09:00 UTC = 4 AM Eastern, 5 AM in summer)
+   - Restart policy: Never
+2. Add a volume to the service, mounted at `/data`, and set `STATE_DB_PATH=/data/sync.db`. Without both, every
+   run starts from nothing and uploads every photo to Webflow again.
+3. Add the variables from `.env.example`. Type the two tokens in Railway and seal them. Keep `SYNC_MODE=dry-run`
+   until a dry run there has been reviewed, then change it to `apply`.
 4. Create a free check at healthchecks.io with a daily period and a few hours' grace; put its ping URL in `HEALTHCHECK_URL`.
-5. Manual runs: `railway run npm start -- --dry-run` against the right environment.
+5. Manual runs: `railway cron run --service <name>`. (`railway run` is different: it runs the command on your own
+   computer, where `/data` doesn't exist.)
+
+Cron needs Railway's trial or a paid plan (Hobby, $5 a month); the Free plan has no cron jobs. The resizing peaks
+at about 335 MB of memory on a 54-megapixel photo, so the smallest paid service is plenty.
+
+**First run on an empty volume.** Nothing is duplicated: items are found by their Open Loom ID. Dealers that already
+match are left alone. Every photo is uploaded once more and its rug updated to use the new copy; the old copies stay
+unused in Webflow's asset library.
+
+**Moving to another Railway account.** A transfer needs Hobby or Pro on both accounts. Setting it up again from
+these steps in the new account works just as well and needs only that account to be paid, because the volume is a cache.
+Turn the old service's cron off first, so two copies never run against one site.
 
 Two environments: `staging` (api-dev + the "Tamarian 2026 Dev" clone of the real site) and `production` (api.tamarian.com + the live site).
 
