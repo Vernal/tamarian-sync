@@ -75,6 +75,10 @@ Railway dropped `railway.json` (Config as Code) for new services in 2026, so the
 Cron needs Railway's trial or a paid plan (Hobby, $5 a month); the Free plan has no cron jobs. The resizing peaks
 at about 335 MB of memory on a 54-megapixel photo, so the smallest paid service is plenty.
 
+**Without a schedule** (how staging runs now, on the Free plan): leave the cron schedule empty and turn on
+serverless / app sleeping, which Free requires. The sync then runs once each time the service deploys, including on
+every push to `main`; redeploy to run it again.
+
 **First run on an empty volume.** Nothing is duplicated: items are found by their Open Loom ID. Dealers that already
 match are left alone. Every photo is uploaded once more and its rug updated to use the new copy; the old copies stay
 unused in Webflow's asset library.
